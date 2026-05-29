@@ -32,7 +32,7 @@ This repository contains my solution to the PortaOne "Become a Developer" progra
 
 | Solution                                                                                        | Runtime            | Language         |
 | ----------------------------------------------------------------------------------------------- | ------------------ | ---------------- |
-| [@SolidSliper solution multithreaded](https://github.com/SolidSliper/BAD_2026_Kretsul)          | ~200ms             | C++              |
+| [@SolidSliper solution multithreaded](https://github.com/SolidSliper/BAD_2026_Kretsul)          | ~195ms             | C++              |
 | [My ugly (inlined) multithreaded](inline_opt.ts)                                                | ~210ms             | JavaScript (Bun) |
 | [My multithreaded](workers.ts)                                                                  | ~400ms             | JavaScript       |
 | [@yaroslavpapka solution](https://github.com/yaroslavpapka/fragment_chain)                      | ~1000ms            | C++              |
