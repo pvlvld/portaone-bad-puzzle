@@ -1,36 +1,45 @@
 # PortaOne Puzzle Solver
 
-This repository contains my solution to the PortaOne "Become a Developer" program test task. The original assignment is in [TASK.md](TASK.md).
+This repository contains my solutions to the PortaOne "Become a Developer" program test task (the original assignment is in [TASK.md](TASK.md)), and a benchmark that compares them with solutions from other contestants, all run on the same input.
 
-## Overview
+## Hall of Fame
 
-- Finds the longest single-line numeric puzzle chain where adjacent fragments match on their first/last two digits.
-- Implements recursive depth-first search (DFS) over a directed adjacency list.
-- Uses a compact `BitSet` to track visited nodes, improving data locality so more fits in CPU cache and cutting runtime from about **9.5s** to **2.5s** on my runs.
-- [Multithreaded version](workers.ts) using Node Workers.
-
-## Benchmark
-
-| Solution                                                                                        | Runtime            | Language         |
-| ----------------------------------------------------------------------------------------------- | ------------------ | ---------------- |
-| [Me & Claude \| DFS + branch and bound, singlethreaded](DFS_BnB_st.ts)                          | ~15ms              | JavaScript (Bun) |
-| [@SolidSliper solution multithreaded](https://github.com/SolidSliper/BAD_2026_Kretsul)          | ~195ms             | C++              |
-| [My ugly (inlined) multithreaded](DFS_inline_mt.ts)                                             | ~210ms             | JavaScript (Bun) |
-| [My multithreaded](DFS_mt.ts)                                                                   | ~400ms             | JavaScript       |
-| [@Dishumt solution](https://github.com/Dishumt/PortaOne_EnteryTask)                             | ~400ms             | C                |
-| [@yaroslavpapka solution](https://github.com/yaroslavpapka/fragment_chain)                      | ~1000ms            | C++              |
-| [My single threaded](DFS_st.ts)                                                                 | ~2000ms            | JavaScript       |
-| [@SolidSniper solution singlethreaded](https://github.com/SolidSliper/BAD_2026_Kretsulindex.ts) | ~2100ms            | C++              |
-| [@IvanGodPro24 solution](https://github.com/IvanGodPro24/puzzle_task)                           | ~2250ms            | JavaScript (Bun) |
-| [@oddtO solution](https://github.com/oddtO/puzzle-solver)                                       | ~4600ms            | JavaScript       |
-| [@demkom58 solution](https://github.com/demkom58/portaone-test-task/)                           | ~5000ms            | Java             |
-| [@Alina978 solution](https://github.com/Alina9782/Digital-puzzle-solver)                        | ~11500ms           | JavaScript       |
-| [@Viposha solution](https://github.com/Viposha/puzzle_task)                                     | ~171000ms          | Python           |
-| [@bohdanbohiv solution](https://github.com/bohdanbohiv/portaone_bad_2025)                       | ~1410000ms (23.5m) | Python           |
+| Solution                                                                                 | Runtime            | Language         |
+| ---------------------------------------------------------------------------------------- | ------------------ | ---------------- |
+| [Me & Claude \| DFS + branch and bound, singlethreaded](DFS_BnB_st.ts)                   | ~15ms              | JavaScript (Bun) |
+| [@SolidSliper multithreaded](https://github.com/SolidSliper/BAD_2026_Kretsul)            | ~195ms             | C++              |
+| [My ugly (inlined) multithreaded](DFS_inline_mt.ts)                                      | ~210ms             | JavaScript (Bun) |
+| [My multithreaded](DFS_mt.ts)                                                            | ~400ms             | JavaScript       |
+| [@Dishumt](https://github.com/Dishumt/PortaOne_EnteryTask)                               | ~400ms             | C                |
+| [@kyryllokyrychenko (AI) multithreaded](https://github.com/kyryllokyrychenko/Task-Puzle) | ~620ms             | C++              |
+| [@yaroslavpapka](https://github.com/yaroslavpapka/fragment_chain)                        | ~1000ms            | C++              |
+| [@yaroslavaparulia](https://github.com/yaroslavaparulia/puzzle-task)                     | ~1040ms            | C++              |
+| [My single threaded](DFS_st.ts)                                                          | ~1950ms            | JavaScript       |
+| [@Xenopus19](https://github.com/Xenopus19/becomeADeveloperTest)                          | ~2000ms            | JavaScript (Bun) |
+| [@SolidSniper singlethreaded](https://github.com/SolidSliper/BAD_2026_Kretsulindex.ts)   | ~2100ms            | C++              |
+| [@stanislavzhukk](https://github.com/stanislavzhukk/PuzzleTst)                           | ~2240ms            | C#               |
+| [@IvanGodPro24](https://github.com/IvanGodPro24/puzzle_task)                             | ~2250ms            | JavaScript (Bun) |
+| [@ANDRIYTS1234](https://github.com/ANDRIYTS1234/portaone-puzzle)                         | ~2850ms            | TypeScript       |
+| [@SpiritSpiritovich (AI)](https://github.com/SpiritSpiritovich/BaD_Puzzle)               | ~3280ms            | C++              |
+| [@JustSashaUP (AI)](https://github.com/JustSashaUP/quiz-BaD2026)                         | ~3400ms            | Java             |
+| [@erxson (AI)](https://github.com/erxson/bad-puzzle-solution)                            | ~3650ms            | Java             |
+| [@oddtO](https://github.com/oddtO/puzzle-solver)                                         | ~4600ms            | JavaScript       |
+| [@demkom58](https://github.com/demkom58/portaone-test-task/)                             | ~5000ms            | Java             |
+| [@Alina978](https://github.com/Alina9782/Digital-puzzle-solver)                          | ~11500ms           | JavaScript       |
+| [@qanick1337](https://github.com/qanick1337/puzzle-task)                                 | ~11550ms           | Python           |
+| [@ArtemRomaniuk](https://github.com/ArtemRomaniuk/BaD-2026-puzzle)                       | ~12200ms           | JavaScript       |
+| [@anzbetta](https://github.com/anzbetta/Solver-calculator)                               | ~15200ms           | JavaScript       |
+| [@8KOHAN](https://github.com/8KOHAN/test-tasks/tree/main/portaone_puzzle_task)           | ~25700ms           | Python           |
+| [@VrenTati](https://github.com/VrenTati/PuzzleSolver)                                    | ~42000ms           | Java             |
+| [@diffary (AI)](https://github.com/diffary/puzzle)                                       | ~44000ms           | Python           |
+| [@tare4ai](https://github.com/tare4ai/PortaOneTest)                                      | ~53800ms           | Python           |
+| [@Viposha](https://github.com/Viposha/puzzle_task)                                       | ~171000ms          | Python           |
+| [@TymofiiZuren](https://github.com/TymofiiZuren/puzzle-solver)                           | ~425000ms (7.1m)   | Python           |
+| [@bohdanbohiv](https://github.com/bohdanbohiv/portaone_bad_2025)                         | ~1410000ms (23.5m) | Python           |
 
 ## Running
 
-1. Ensure Node.js v26+ is available.
+1. Ensure Node.js v26+ / bun 1.3+ is available.
 2. Run that piece of the greatest software ever written:
     ```sh
     time node DFS_st.ts data.txt
@@ -51,7 +60,7 @@ This repository contains my solution to the PortaOne "Become a Developer" progra
 
 The DFS versions enumerate every maximal chain: 208M recursive calls and 50M complete chains.
 Even at ~7.5 ns per call this can't go much below ~200ms on one thread. The number of calls is
-the problem, not their cost. [bnb.ts](bnb.ts) is still a DFS, but it skips subtrees that cannot
+the problem, not their cost. [DFS_BnB_st.ts](DFS_BnB_st.ts) is still a DFS, but it skips subtrees that cannot
 beat the best chain found so far (branch & bound).
 
 - **Graph model.** Vertex = 2-digit code (00–99), edge = fragment. The task becomes the
