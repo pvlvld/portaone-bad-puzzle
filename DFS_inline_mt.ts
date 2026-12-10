@@ -55,7 +55,7 @@ if (!isMainThread) {
     (async () => {
         const args = process.argv.slice(2);
         if (args.length < 1) {
-            console.error("Usage: node workers.ts <data-file>");
+            console.error("Usage: node DFS_inline_mt.ts <data-file>");
             process.exit(1);
         }
 

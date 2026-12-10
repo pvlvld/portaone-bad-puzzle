@@ -140,7 +140,7 @@ if (!isMainThread) {
 
     async function main(args: string[]) {
         if (args.length < 1) {
-            console.error("Usage: node workers.ts <data-file>");
+            console.error("Usage: node DFS_mt.ts <data-file>");
             process.exit(1);
         }
 

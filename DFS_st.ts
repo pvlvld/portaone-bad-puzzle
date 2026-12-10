@@ -98,7 +98,7 @@ class PuzzleSolver {
 
 function main(args: string[]) {
     if (args.length < 1) {
-        console.error("Usage: node index.ts <data-file>");
+        console.error("Usage: node DFS_st.ts <data-file>");
         process.exit(1);
     }
     const dataFile = args[0];
