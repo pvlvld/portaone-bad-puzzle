@@ -17,9 +17,11 @@ This repository contains my solution to the PortaOne "Become a Developer" progra
 | [@SolidSliper solution multithreaded](https://github.com/SolidSliper/BAD_2026_Kretsul)          | ~195ms             | C++              |
 | [My ugly (inlined) multithreaded](DFS_inline_mt.ts)                                             | ~210ms             | JavaScript (Bun) |
 | [My multithreaded](DFS_mt.ts)                                                                   | ~400ms             | JavaScript       |
+| [@Dishumt solution](https://github.com/Dishumt/PortaOne_EnteryTask)                             | ~400ms             | C                |
 | [@yaroslavpapka solution](https://github.com/yaroslavpapka/fragment_chain)                      | ~1000ms            | C++              |
 | [My single threaded](DFS_st.ts)                                                                 | ~2000ms            | JavaScript       |
 | [@SolidSniper solution singlethreaded](https://github.com/SolidSliper/BAD_2026_Kretsulindex.ts) | ~2100ms            | C++              |
+| [@IvanGodPro24 solution](https://github.com/IvanGodPro24/puzzle_task)                           | ~2250ms            | JavaScript (Bun) |
 | [@oddtO solution](https://github.com/oddtO/puzzle-solver)                                       | ~4600ms            | JavaScript       |
 | [@demkom58 solution](https://github.com/demkom58/portaone-test-task/)                           | ~5000ms            | Java             |
 | [@Alina978 solution](https://github.com/Alina9782/Digital-puzzle-solver)                        | ~11500ms           | JavaScript       |
