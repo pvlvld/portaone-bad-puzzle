@@ -27,7 +27,7 @@ All solutions were measured the same way: a timer was added to each solution's c
 | [@erxson (AI)](https://github.com/erxson/bad-puzzle-solution)                        | ~3650ms            | Java             | —             |
 | [@oddtO](https://github.com/oddtO/puzzle-solver)                                     | ~4070ms            | JavaScript (Bun) | —             |
 | [@demkom58](https://github.com/demkom58/portaone-test-task/)                         | ~5000ms            | Java             | —             |
-| [@Alina978](https://github.com/Alina9782/Digital-puzzle-solver)                      | ~10800ms           | JavaScript (Bun) | —             |
+| [@Alina9782](https://github.com/Alina9782/Digital-puzzle-solver)                     | ~10800ms           | JavaScript (Bun) | —             |
 | [@qanick1337](https://github.com/qanick1337/puzzle-task)                             | ~11550ms           | Python           | —             |
 | [@ArtemRomaniuk](https://github.com/ArtemRomaniuk/BaD-2026-puzzle)                   | ~15700ms           | JavaScript (Bun) | —             |
 | [@anzbetta](https://github.com/anzbetta/Solver-calculator)                           | ~21700ms           | JavaScript (Bun) | —             |
@@ -41,10 +41,10 @@ All solutions were measured the same way: a timer was added to each solution's c
 
 ## Running
 
-1. Ensure Node.js v26+ / bun 1.3+ is available.
+1. Ensure Bun is available (benchmarked on v1.5.0).
 2. Run that piece of the greatest software ever written:
     ```sh
-    node DFS_st.ts data.txt
+    bun DFS_st.ts data.txt
     ```
     DFS + branch and bound version, the fastest one in the Hall of Fame atm (~14ms):
     ```sh
@@ -52,7 +52,7 @@ All solutions were measured the same way: a timer was added to each solution's c
     ```
     Multithreaded version:
     ```sh
-    node DFS_inline_mt.ts data.txt
+    bun DFS_inline_mt.ts data.txt
     ```
 3. The solver prints the concatenated maximum chain and the elapsed time (excluding file read).
 
@@ -65,8 +65,8 @@ All solutions were measured the same way: a timer was added to each solution's c
 ### Branch & bound version
 
 The DFS versions enumerate every maximal chain: 208M recursive calls and 50M complete chains.
-Even at ~7.5 ns per call this can't go much below ~200ms on one thread. The number of calls is
-the problem, not their cost. [DFS_BnB_st.ts](DFS_BnB_st.ts) is still a DFS, but it skips subtrees that cannot
+At ~7.5 ns per call that's ~1.5s on one thread, and even at 1 ns per call it couldn't go below ~200ms.
+The number of calls is the problem, not their cost. [DFS_BnB_st.ts](DFS_BnB_st.ts) is still a DFS, but it skips subtrees that cannot
 beat the best chain found so far (branch & bound).
 
 - **Graph model.** Vertex = 2-digit code (00–99), edge = fragment. The task becomes the
