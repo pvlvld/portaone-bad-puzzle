@@ -18,7 +18,7 @@ All solutions were measured the same way: a timer was added to each solution's c
 | [@yaroslavaparulia](https://github.com/yaroslavaparulia/puzzle-task)                 | ~1040ms            | C++              | —             |
 | [@Xenopus19](https://github.com/Xenopus19/becomeADeveloperTest)                      | ~1820ms            | JavaScript (Bun) | —             |
 | [My DFS](DFS_st.ts)                                                                  | ~1970ms            | JavaScript (Bun) | —             |
-| [@SolidSniper](https://github.com/SolidSliper/BAD_2026_Kretsul/blob/main/serial.cpp) | ~2050ms            | C++              | —             |
+| [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul/blob/main/serial.cpp) | ~2050ms            | C++              | —             |
 | [@IvanGodPro24](https://github.com/IvanGodPro24/puzzle_task)                         | ~2130ms            | JavaScript (Bun) | —             |
 | [@stanislavzhukk](https://github.com/stanislavzhukk/PuzzleTst)                       | ~2240ms            | C#               | —             |
 | [@ANDRIYTS1234](https://github.com/ANDRIYTS1234/portaone-puzzle)                     | ~2550ms            | JavaScript (Bun) | —             |
