@@ -4,49 +4,55 @@ This repository contains my solutions to the PortaOne "Become a Developer" progr
 
 ## Hall of Fame
 
+All solutions were measured the same way: a timer was added to each solution's code, so file reading is excluded from the runtime.
+
 | Solution                                                                       | Runtime            | Language         | Multithreaded |
 | ------------------------------------------------------------------------------ | ------------------ | ---------------- | ------------- |
-| [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                         | ~15ms              | JavaScript (Bun) | [ ]           |
-| [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul)                | ~195ms             | C++              | [x]           |
-| [My ugly (inlined)](DFS_inline_mt.ts)                                          | ~210ms             | JavaScript (Bun) | [x]           |
-| [My DFS](DFS_mt.ts)                                                            | ~400ms             | JavaScript       | [x]           |
-| [@Dishumt](https://github.com/Dishumt/PortaOne_EnteryTask)                     | ~400ms             | C                | [ ]           |
-| [@kyryllokyrychenko (AI)](https://github.com/kyryllokyrychenko/Task-Puzle)     | ~620ms             | C++              | [x]           |
-| [@yaroslavpapka](https://github.com/yaroslavpapka/fragment_chain)              | ~1000ms            | C++              | [ ]           |
-| [@yaroslavaparulia](https://github.com/yaroslavaparulia/puzzle-task)           | ~1040ms            | C++              | [ ]           |
-| [My DFS](DFS_st.ts)                                                            | ~1950ms            | JavaScript       | [ ]           |
-| [@Xenopus19](https://github.com/Xenopus19/becomeADeveloperTest)                | ~2000ms            | JavaScript (Bun) | [ ]           |
-| [@SolidSniper](https://github.com/SolidSliper/BAD_2026_Kretsulindex.ts)        | ~2100ms            | C++              | [ ]           |
-| [@stanislavzhukk](https://github.com/stanislavzhukk/PuzzleTst)                 | ~2240ms            | C#               | [ ]           |
-| [@IvanGodPro24](https://github.com/IvanGodPro24/puzzle_task)                   | ~2250ms            | JavaScript (Bun) | [ ]           |
-| [@ANDRIYTS1234](https://github.com/ANDRIYTS1234/portaone-puzzle)               | ~2850ms            | TypeScript       | [ ]           |
-| [@SpiritSpiritovich (AI)](https://github.com/SpiritSpiritovich/BaD_Puzzle)     | ~3280ms            | C++              | [ ]           |
-| [@JustSashaUP (AI)](https://github.com/JustSashaUP/quiz-BaD2026)               | ~3400ms            | Java             | [ ]           |
-| [@erxson (AI)](https://github.com/erxson/bad-puzzle-solution)                  | ~3650ms            | Java             | [ ]           |
-| [@oddtO](https://github.com/oddtO/puzzle-solver)                               | ~4600ms            | JavaScript       | [ ]           |
-| [@demkom58](https://github.com/demkom58/portaone-test-task/)                   | ~5000ms            | Java             | [ ]           |
-| [@Alina978](https://github.com/Alina9782/Digital-puzzle-solver)                | ~11500ms           | JavaScript       | [ ]           |
-| [@qanick1337](https://github.com/qanick1337/puzzle-task)                       | ~11550ms           | Python           | [ ]           |
-| [@ArtemRomaniuk](https://github.com/ArtemRomaniuk/BaD-2026-puzzle)             | ~12200ms           | JavaScript       | [ ]           |
-| [@anzbetta](https://github.com/anzbetta/Solver-calculator)                     | ~15200ms           | JavaScript       | [ ]           |
-| [@8KOHAN](https://github.com/8KOHAN/test-tasks/tree/main/portaone_puzzle_task) | ~25700ms           | Python           | [ ]           |
-| [@VrenTati](https://github.com/VrenTati/PuzzleSolver)                          | ~42000ms           | Java             | [ ]           |
-| [@diffary (AI)](https://github.com/diffary/puzzle)                             | ~44000ms           | Python           | [ ]           |
-| [@tare4ai](https://github.com/tare4ai/PortaOneTest)                            | ~53800ms           | Python           | [ ]           |
-| [@Viposha](https://github.com/Viposha/puzzle_task)                             | ~171000ms          | Python           | [ ]           |
-| [@TymofiiZuren](https://github.com/TymofiiZuren/puzzle-solver)                 | ~425000ms (7.1m)   | Python           | [ ]           |
-| [@bohdanbohiv](https://github.com/bohdanbohiv/portaone_bad_2025)               | ~1410000ms (23.5m) | Python           | [ ]           |
+| [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                         | ~15ms              | JavaScript (Bun) | —             |
+| [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul)                | ~195ms             | C++              | ✓             |
+| [My ugly (inlined)](DFS_inline_mt.ts)                                          | ~210ms             | JavaScript (Bun) | ✓             |
+| [My DFS](DFS_mt.ts)                                                            | ~400ms             | JavaScript       | ✓             |
+| [@Dishumt](https://github.com/Dishumt/PortaOne_EnteryTask)                     | ~400ms             | C                | —             |
+| [@kyryllokyrychenko (AI)](https://github.com/kyryllokyrychenko/Task-Puzle)     | ~620ms             | C++              | ✓             |
+| [@yaroslavpapka](https://github.com/yaroslavpapka/fragment_chain)              | ~1000ms            | C++              | —             |
+| [@yaroslavaparulia](https://github.com/yaroslavaparulia/puzzle-task)           | ~1040ms            | C++              | —             |
+| [My DFS](DFS_st.ts)                                                            | ~1950ms            | JavaScript       | —             |
+| [@Xenopus19](https://github.com/Xenopus19/becomeADeveloperTest)                | ~2000ms            | JavaScript (Bun) | —             |
+| [@SolidSniper](https://github.com/SolidSliper/BAD_2026_Kretsulindex.ts)        | ~2100ms            | C++              | —             |
+| [@stanislavzhukk](https://github.com/stanislavzhukk/PuzzleTst)                 | ~2240ms            | C#               | —             |
+| [@IvanGodPro24](https://github.com/IvanGodPro24/puzzle_task)                   | ~2250ms            | JavaScript (Bun) | —             |
+| [@ANDRIYTS1234](https://github.com/ANDRIYTS1234/portaone-puzzle)               | ~2850ms            | JavaScript       | —             |
+| [@SpiritSpiritovich (AI)](https://github.com/SpiritSpiritovich/BaD_Puzzle)     | ~3280ms            | C++              | —             |
+| [@JustSashaUP (AI)](https://github.com/JustSashaUP/quiz-BaD2026)               | ~3400ms            | Java             | —             |
+| [@erxson (AI)](https://github.com/erxson/bad-puzzle-solution)                  | ~3650ms            | Java             | —             |
+| [@oddtO](https://github.com/oddtO/puzzle-solver)                               | ~4600ms            | JavaScript       | —             |
+| [@demkom58](https://github.com/demkom58/portaone-test-task/)                   | ~5000ms            | Java             | —             |
+| [@Alina978](https://github.com/Alina9782/Digital-puzzle-solver)                | ~11500ms           | JavaScript       | —             |
+| [@qanick1337](https://github.com/qanick1337/puzzle-task)                       | ~11550ms           | Python           | —             |
+| [@ArtemRomaniuk](https://github.com/ArtemRomaniuk/BaD-2026-puzzle)             | ~12200ms           | JavaScript       | —             |
+| [@anzbetta](https://github.com/anzbetta/Solver-calculator)                     | ~15200ms           | JavaScript       | —             |
+| [@8KOHAN](https://github.com/8KOHAN/test-tasks/tree/main/portaone_puzzle_task) | ~25700ms           | Python           | —             |
+| [@VrenTati](https://github.com/VrenTati/PuzzleSolver)                          | ~42000ms           | Java             | —             |
+| [@diffary (AI)](https://github.com/diffary/puzzle)                             | ~44000ms           | Python           | —             |
+| [@tare4ai](https://github.com/tare4ai/PortaOneTest)                            | ~53800ms           | Python           | —             |
+| [@Viposha](https://github.com/Viposha/puzzle_task)                             | ~171000ms          | Python           | —             |
+| [@TymofiiZuren](https://github.com/TymofiiZuren/puzzle-solver)                 | ~425000ms (7.1m)   | Python           | —             |
+| [@bohdanbohiv](https://github.com/bohdanbohiv/portaone_bad_2025)               | ~1410000ms (23.5m) | Python           | —             |
 
 ## Running
 
 1. Ensure Node.js v26+ / bun 1.3+ is available.
 2. Run that piece of the greatest software ever written:
     ```sh
-    time node DFS_st.ts data.txt
+    node DFS_st.ts data.txt
+    ```
+    DFS + branch and bound version, the fastest one in the Hall of Fame atm (~15ms):
+    ```sh
+    bun DFS_BnB_st.ts data.txt
     ```
     Multithreaded version:
     ```sh
-    time node DFS_inline_mt.ts data.txt
+    node DFS_inline_mt.ts data.txt
     ```
 3. The solver prints the concatenated maximum chain and the elapsed time (excluding file read).
 
