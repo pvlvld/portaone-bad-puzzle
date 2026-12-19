@@ -13,63 +13,67 @@ const SRC = V; // SRC -> v: trail starts at v
 const SNK = V + 1; // v -> SNK: trail ends at v
 const NV = V + 2;
 const INF = 1 << 20;
+// Plain arrays on purpose: a solve is so short that just initializing typed arrays costs more than they save.
+const zeros = (n: number): number[] => new Array<number>(n).fill(0);
 
 export const solve = (frags: string[]): string => {
     const E = frags.length;
     if (E === 0) return "";
     // Arcs: 0..E-1 = fragments (worth 1), then V start arcs, then V end arcs (worth 0).
     // State of an arc: 0 = unused, 1 = used, 2 = banned, 3 = forced.
-    const NA = E + 2 * V;
-    const from = new Uint8Array(NA);
-    const to = new Uint8Array(NA);
-    const st0 = new Uint8Array(NA);
-    const ex = new Int32Array(NV); // in - out, all zero between solves
-    const real = new Uint8Array(V);
-    const head = (s: string) => (s.charCodeAt(0) - 48) * 10 + s.charCodeAt(1) - 48;
+    const from = zeros(E + 2 * V);
+    const to = zeros(E + 2 * V);
+    const st0 = zeros(E + 2 * V);
+    const ex = zeros(NV); // in - out, all zero between solves
+    const real = zeros(V);
+    const code = (s: string, i: number) => s.charCodeAt(i) * 10 + s.charCodeAt(i + 1) - 528;
     for (let e = 0; e < E; e++) {
-        const u = (from[e] = head(frags[e]!));
-        const v = (to[e] = head(frags[e]!.slice(-2)));
+        const u = (from[e] = code(frags[e]!, 0));
+        const v = (to[e] = code(frags[e]!, frags[e]!.length - 2));
         st0[e] = real[u] = real[v] = 1;
         ex[v]!++;
         ex[u]!--;
     }
+    // A longest trail uses every in-edge of its start and every out-edge of its end, else it could grow.
+    // So it can only start where out >= in and only end where in >= out: no arcs for the rest.
+    let NA = E;
     for (let v = 0; v < V; v++) {
-        from[E + v] = SRC;
-        to[E + v] = from[E + V + v] = v;
-        to[E + V + v] = SNK;
-        if (!real[v]) st0[E + v] = st0[E + V + v] = 2;
+        if (!real[v]) continue;
+        if (ex[v]! <= 0) {
+            from[NA] = SRC;
+            to[NA++] = v;
+        }
+        if (ex[v]! >= 0) {
+            from[NA] = v;
+            to[NA++] = SNK;
+        }
     }
-    ex[SRC]!++;
-    ex[SNK]!--;
-    const outS = new Uint16Array(NV + 1);
-    const inS = new Uint16Array(NV + 1);
-    const outL = new Uint16Array(NA);
-    const inL = new Uint16Array(NA);
+    const outS = zeros(NV + 1);
+    const inS = zeros(NV + 1);
+    const outL = zeros(NA);
+    const inL = zeros(NA);
     for (let a = 0; a < NA; a++) {
-        outS[from[a]! + 1]!++;
-        inS[to[a]! + 1]!++;
+        outS[from[a]!]!++;
+        inS[to[a]!]!++;
     }
     for (let v = 0; v < NV; v++) {
         outS[v + 1]! += outS[v]!;
         inS[v + 1]! += inS[v]!;
     }
-    {
-        const o = outS.slice();
-        const i = inS.slice();
-        for (let a = 0; a < NA; a++) {
-            outL[o[from[a]!]!++] = a;
-            inL[i[to[a]!]!++] = a;
-        }
+    // fill each list from its end, which leaves outS / inS at the list starts
+    for (let a = NA - 1; a >= 0; a--) {
+        outL[--outS[from[a]!]!] = a;
+        inL[--inS[to[a]!]!] = a;
     }
 
-    const dist = new Int32Array(NV);
-    const pred = new Int32Array(NV);
-    const inQ = new Uint8Array(NV);
-    const q = new Uint8Array(128);
-    const comp = new Uint8Array(NV);
+    const dist = zeros(NV);
+    const pred = zeros(NV);
+    const inQ = zeros(NV);
+    const q = zeros(128);
+    const comp = zeros(NV);
 
     // Successive shortest paths (SPFA) until no excess. b = value before, returns value after, -1 if infeasible.
-    const ssp = (st: Uint8Array, b: number): number => {
+    const ssp = (st: number[], b: number): number => {
         for (;;) {
             let h = 0;
             let t = 0;
@@ -100,23 +104,35 @@ export const solve = (frags: string[]): string => {
                         ((dist[v] = nd), (pred[v] = a), !inQ[v] && ((inQ[v] = 1), (q[t] = v), (t = (t + 1) & 127)));
                 }
             }
-            let g = -1;
-            let gd = INF;
-            for (let v = 0; v < NV; v++) ex[v]! < 0 && dist[v]! < gd && ((gd = dist[v]!), (g = v));
-            if (g < 0) return -1;
-            b -= gd;
-            let v = g;
-            while (pred[v]! >= 0) {
-                const a = pred[v]!;
-                st[a]! ^= 1;
-                v = st[a] ? from[a]! : to[a]!;
+            // Every arc of this shortest-path tree has reduced cost 0, so one search can serve several sinks,
+            // as long as their paths share no arc and their source has excess left.
+            let sent = false;
+            for (let g = 0; g < NV; g++) {
+                if (ex[g]! >= 0 || dist[g]! >= INF) continue;
+                let v = g;
+                let free = true;
+                while (free && pred[v]! >= 0) {
+                    const a = pred[v]!;
+                    const fwd = to[a] === v;
+                    free = st[a] === (fwd ? 0 : 1);
+                    v = fwd ? from[a]! : to[a]!;
+                }
+                if (!free || ex[v]! <= 0) continue;
+                ex[v]!--;
+                ex[g]!++;
+                b -= dist[g]!;
+                sent = true;
+                for (v = g; pred[v]! >= 0; ) {
+                    const a = pred[v]!;
+                    st[a]! ^= 1;
+                    v = st[a] ? from[a]! : to[a]!;
+                }
             }
-            ex[v]!--;
-            ex[g]!++;
+            if (!sent) return -1;
         }
     };
     // Components of the used arcs: 1 = the trail, 2.. = detached cycles. Returns their number.
-    const label = (st: Uint8Array): number => {
+    const label = (st: number[]): number => {
         comp.fill(0);
         let c = 0;
         for (let i = -1; i < V; i++) {
@@ -143,7 +159,7 @@ export const solve = (frags: string[]): string => {
         return c;
     };
     // Force arc a in. Returns the number of fragments this adds, NaN if it is banned.
-    const force = (st: Uint8Array, a: number): number => {
+    const force = (st: number[], a: number): number => {
         const s = st[a]!;
         if (s === 2) return NaN;
         st[a] = 3;
@@ -155,11 +171,11 @@ export const solve = (frags: string[]): string => {
 
     let best = 0;
     let bestSt = st0;
-    const stack: Uint8Array[] = [];
+    const stack: number[][] = [];
     // Looks for a trail of at least T fragments in subproblem stack[d], whose relaxation is worth b.
     const rec = (d: number, b: number, T: number) => {
         const st = stack[d]!;
-        const ns = (stack[d + 1] ??= new Uint8Array(NA));
+        const ns = (stack[d + 1] ??= zeros(NA));
         while (b > best) {
             const c = label(st);
             if (c === 1) {
@@ -169,9 +185,9 @@ export const solve = (frags: string[]): string => {
             }
             if (b < T) return;
             // detached component with the smallest cut
-            const cutOut = new Uint16Array(c + 1);
-            const cutIn = new Uint16Array(c + 1);
-            const size = new Uint16Array(c + 1);
+            const cutOut = zeros(c + 1);
+            const cutIn = zeros(c + 1);
+            const size = zeros(c + 1);
             for (let a = 0; a < NA; a++) {
                 if (st[a] === 2) continue;
                 const u = comp[from[a]!]!;
@@ -186,17 +202,17 @@ export const solve = (frags: string[]): string => {
             for (let i = 3; i <= c; i++) {
                 Math.min(cutOut[i]!, cutIn[i]!) < Math.min(cutOut[K]!, cutIn[K]!) && (K = i);
             }
-            const inside = comp.map((x) => (x === K ? 1 : 0));
+            const cut = comp.slice(); // rec() below relabels comp
             const side = cutOut[K]! <= cutIn[K]! ? from : to;
             // Case i: crossing arc i is used, crossing arcs before it are not.
             for (let a = 0; a < NA; a++) {
-                if (st[a] !== 0 || !inside[side[a]!] || inside[from[a]!] === inside[to[a]!]) continue;
-                ns.set(st);
+                if (st[a] !== 0 || cut[side[a]!] !== K || cut[from[a]!] === cut[to[a]!]) continue;
+                for (let i = 0; i < NA; i++) ns[i] = st[i]!;
                 let nb = b + force(ns, a);
-                // A longest trail uses every in-edge of its start and every out-edge of its end, else it could grow.
-                if (a >= E + V) {
+                // Same rule: the start forces all its in-edges, the end all its out-edges.
+                if (to[a] === SNK) {
                     for (let v = from[a]!, k = outS[v]!; k < outS[v + 1]!; k++) outL[k]! < E && (nb += force(ns, outL[k]!));
-                } else if (a >= E) {
+                } else if (from[a] === SRC) {
                     for (let v = to[a]!, k = inS[v]!; k < inS[v + 1]!; k++) inL[k]! < E && (nb += force(ns, inL[k]!));
                 }
                 if (nb === nb) nb = ssp(ns, nb);
@@ -206,21 +222,25 @@ export const solve = (frags: string[]): string => {
                 st[a] = 2;
             }
             // Last case: S is not visited. What remains is still optimal for what remains.
-            for (let a = 0; a < NA; a++) (inside[from[a]!] || inside[to[a]!]) && (st[a] = 2);
+            for (let a = 0; a < NA; a++) (cut[from[a]!] === K || cut[to[a]!] === K) && (st[a] = 2);
             b -= size[K]!;
         }
     };
-    const root = ssp(st0, E);
+    // balance the fragments first, then add the start -> end unit
+    let root = ssp(st0, E);
+    ex[SRC] = 1;
+    ex[SNK] = -1;
+    root = ssp(st0, root);
     for (let T = root; best < T; T--) {
-        stack[0] = st0.slice();
+        stack[0] = st0.slice(0, NA);
         rec(0, root, T);
     }
 
     // Euler trail (Hierholzer) over the used fragments
     const ptr = outS.slice();
-    let start = 0;
-    while (!(bestSt[E + start]! & 1)) start++;
-    const vs = [start];
+    let s0 = E;
+    while (from[s0] !== SRC || !(bestSt[s0]! & 1)) s0++;
+    const vs = [to[s0]!];
     const es = [-1];
     const out: number[] = [];
     while (vs.length > 0) {

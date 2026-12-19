@@ -17,7 +17,7 @@ Compiling makes some of them faster and others slower, so the table shows the fa
 
 | Solution                                                                             | Runtime            | Language                   | Multithreaded |
 | ------------------------------------------------------------------------------------ | ------------------ | -------------------------- | ------------- |
-| [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~0.3ms             | JavaScript (`bun compile`) | —             |
+| [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~0.1ms             | JavaScript (`bun compile`) | —             |
 | [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~8ms               | JavaScript (`bun compile`) | —             |
 | [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul)                      | ~160ms             | C++                        | ✓             |
 | [My ugly (inlined)](DFS_inline_mt.ts)                                                | ~185ms             | JavaScript (`bun run`)     | ✓             |
@@ -56,7 +56,7 @@ Compiling makes some of them faster and others slower, so the table shows the fa
    ```sh
    bun DFS_st.ts data.txt
    ```
-   Branch and cut version, the fastest one in the Hall of Fame atm (~0.3ms compiled, ~1.5ms with `bun run`):
+   Branch and cut version, the fastest one in the Hall of Fame atm (~0.1ms compiled, ~0.9ms with `bun run`):
    ```sh
    bun compile BnB_cut_st.ts && ./BnB_cut_st data.txt
    ```
@@ -116,7 +116,8 @@ build them step by step at all. It solves an easier problem exactly, then fixes 
 
 - **Relaxation.** Find the largest set of edges with in = out at every vertex, except one start (+1 out)
   and one end (+1 in). Every chain is such a set, so its size is an upper bound. This is a _min-cost flow_,
-  solved with successive shortest paths + SPFA, and it takes no guessing.
+  solved with shortest paths (SPFA), and it takes no guessing. Each search serves as many vertices as it can
+  at once instead of one (the _primal-dual_ method): 7 searches in total instead of 50.
 - **What can go wrong.** The set is always one chain plus, maybe, cycles detached from it. No detached
   cycles means it is an _Euler trail_: a real chain that reaches the bound, so it is optimal.
 - **Branching.** Otherwise, take a detached cycle. In a real chain, either some edge connects it to the
@@ -124,16 +125,19 @@ build them step by step at all. It solves an easier problem exactly, then fixes 
   again for each case. Cases that cannot beat the best chain are skipped. This is the same idea as
   _subtour elimination_ in the travelling salesman problem.
 - **Dominance.** The longest chain uses every fragment that could be attached to its front or its back,
-  otherwise it could be extended. Choosing a start or an end therefore forces those fragments in.
+  otherwise it could be extended. Choosing a start or an end therefore forces those fragments in. It also
+  rules out starts with more fragments coming in than going out, and the opposite for ends.
 - **Output.** _Hierholzer's algorithm_ puts the edges of the final set in order.
 
 On this input the first flow gives 68: a chain of 67 fragments plus `377637`, a loop on 37 that isn't attached to it.
 Nothing leaves 37, so the loop fits only if the chain ends there. That case gives 67 with nothing detached,
 so 67 is the answer. Two flows instead of 208M calls.
 
-With `bun run` it takes ~1.5ms, and most of that is JIT warm-up: once warm, a solve takes ~0.1ms. `bun compile` skips
-the warm-up, hence ~0.3ms. The worst case is still exponential, but it
-didn't show up in practice: ~200k random inputs of up to ~160 fragments took at most ~7ms each.
+With `bun run` it takes ~0.9ms, and most of that is JIT warm-up. `bun compile` skips it, hence ~0.1ms.
+At this scale even setup matters: plain arrays beat typed ones, because initializing typed arrays costs more than they save.
+
+The worst case is still exponential, but it didn't show up in practice: ~500k random inputs of up to ~160 fragments
+took at most ~7ms each.
 The results were checked against brute force on small inputs and against a separate solver on larger ones.
 
 **Setup:**
