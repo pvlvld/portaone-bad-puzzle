@@ -9,6 +9,8 @@
 //
 // The flow is warm-started from the parent: if the child edge was kept in the parent's optimal H,
 // H minus that edge is optimal for the child (bound - 1, no augmentation needed).
+// Such a child reuses the parent's state in place; the others are priced all at once by one reverse
+// shortest-path run, and only the survivors get their own copy of the state.
 import fs from "fs";
 
 const V = 100;
@@ -18,25 +20,26 @@ const NV = V + 1;
 export const solve = (frags: string[]): string => {
     const E = frags.length;
     if (E === 0) return "";
+    const head = (s: string) => (s.charCodeAt(0) - 48) * 10 + s.charCodeAt(1) - 48;
+    const outStart = new Uint16Array(V + 1);
     const from = new Uint8Array(E);
     const to = new Uint8Array(E);
-    for (let i = 0; i < E; i++) {
-        const s = frags[i]!;
-        const l = s.length;
-        from[i] = (s.charCodeAt(0) - 48) * 10 + s.charCodeAt(1) - 48;
-        to[i] = (s.charCodeAt(l - 2) - 48) * 10 + s.charCodeAt(l - 1) - 48;
-    }
-    const outStart = new Uint16Array(V + 1);
-    const outList = new Uint16Array(E);
-    for (let i = 0; i < E; i++) outStart[from[i]! + 1]!++;
+    const id = new Uint16Array(E); // edges are numbered by start vertex: out-edges of v = outStart[v]..outStart[v + 1]
+    for (let i = 0; i < E; i++) outStart[head(frags[i]!) + 1]!++;
     let maxOut = 0;
     for (let v = 0; v < V; v++) {
-        if (outStart[v + 1]! > maxOut) maxOut = outStart[v + 1]!;
+        outStart[v + 1]! > maxOut && (maxOut = outStart[v + 1]!);
         outStart[v + 1]! += outStart[v]!;
     }
     {
         const c = outStart.slice();
-        for (let i = 0; i < E; i++) outList[c[from[i]!]!++] = i;
+        for (let i = 0; i < E; i++) {
+            const s = frags[i]!;
+            const e = c[head(s)]!++;
+            id[e] = i;
+            from[e] = head(s);
+            to[e] = head(s.slice(-2));
+        }
     }
 
     // Static residual network. Edge e: arc 2e = drop e (to -> from, cost +1), arc 2e+1 = keep it again (cost -1).
@@ -57,17 +60,24 @@ export const solve = (frags: string[]): string => {
     for (let v = 0; v < V; v++) setArc(2 * (E + v), v, TAU, 0);
     const adjStart = new Uint16Array(NV + 1);
     const adj = new Uint16Array(NA);
+    const adjTo = new Uint8Array(NA); // aTo / aCost in adj order
+    const adjCost = new Int8Array(NA);
     for (let a = 0; a < NA; a++) adjStart[aFrom[a]! + 1]!++;
     for (let v = 0; v < NV; v++) adjStart[v + 1]! += adjStart[v]!;
     {
         const c = adjStart.slice();
-        for (let a = 0; a < NA; a++) adj[c[aFrom[a]!]!++] = a;
+        for (let a = 0; a < NA; a++) {
+            const k = c[aFrom[a]!]!++;
+            adj[k] = a;
+            adjTo[k] = aTo[a]!;
+            adjCost[k] = aCost[a]!;
+        }
     }
 
-    // Per-depth state: residual caps, excess (in - out), edges still in the subproblem, active vertex list ([0] = count).
+    // Per-depth state: residual caps, edges still in the subproblem, active vertex list ([0] = count).
     const MAXD = E + 2;
     const capD = Array.from({ length: MAXD }, () => new Int8Array(NA));
-    const exD = Array.from({ length: MAXD }, () => new Int32Array(NV));
+    const ex = new Int32Array(NV); // excess (in - out), shared: all zero between solves
     const actD = Array.from({ length: MAXD }, () => new Uint8Array(E));
     const vlD = Array.from({ length: MAXD }, () => new Uint8Array(V + 1));
     const forced = new Uint8Array(E);
@@ -80,7 +90,7 @@ export const solve = (frags: string[]): string => {
     let stamp = 0;
 
     // Successive shortest paths (SPFA) until no excess. Returns change in kept-edge count, NaN if infeasible.
-    const ssp = (cap: Int8Array, ex: Int32Array, vl: Uint8Array): number => {
+    const ssp = (cap: Int8Array, vl: Uint8Array): number => {
         let delta = 0;
         const nvl = vl[0]!;
         for (;;) {
@@ -88,12 +98,7 @@ export const solve = (frags: string[]): string => {
             for (let i = 0; i <= nvl; i++) {
                 const u = i < nvl ? vl[i + 1]! : TAU;
                 inQ[u] = 0;
-                if (ex[u]! > 0) {
-                    dist[u] = 0;
-                    pred[u] = -1;
-                    sq[st++] = u;
-                    inQ[u] = 1;
-                } else dist[u] = 1 << 20;
+                (ex[u]! > 0 && ((dist[u] = 0), (pred[u] = -1), (sq[st++] = u), (inQ[u] = 1))) || (dist[u] = 1 << 20);
             }
             if (st === 0) return delta;
             let sh = 0;
@@ -105,27 +110,17 @@ export const solve = (frags: string[]): string => {
                 for (let k = adjStart[u]!, ke = adjStart[u + 1]!; k < ke; k++) {
                     const a = adj[k]!;
                     if (cap[a]! <= 0) continue;
-                    const v = aTo[a]!;
-                    const nd = du + aCost[a]!;
-                    if (nd < dist[v]!) {
-                        dist[v] = nd;
-                        pred[v] = a;
-                        if (!inQ[v]) {
-                            inQ[v] = 1;
-                            sq[st] = v;
-                            st = (st + 1) & 255;
-                        }
-                    }
+                    const v = adjTo[k]!;
+                    const nd = du + adjCost[k]!;
+                    nd < dist[v]! &&
+                        ((dist[v] = nd), (pred[v] = a), !inQ[v] && ((inQ[v] = 1), (sq[st] = v), (st = (st + 1) & 255)));
                 }
             }
             let tgt = -1;
             let bd = 1 << 20;
             for (let i = 0; i <= nvl; i++) {
                 const u = i < nvl ? vl[i + 1]! : TAU;
-                if (ex[u]! < 0 && dist[u]! < bd) {
-                    bd = dist[u]!;
-                    tgt = u;
-                }
+                ex[u]! < 0 && dist[u]! < bd && ((bd = dist[u]!), (tgt = u));
             }
             if (tgt < 0) return NaN;
             let v = tgt;
@@ -141,7 +136,7 @@ export const solve = (frags: string[]): string => {
         }
     };
     // Remove edge e from the subproblem. Returns -1 if it was kept (leaves an imbalance to route), else 0.
-    const kill = (cap: Int8Array, ex: Int32Array, act: Uint8Array, e: number): number => {
+    const kill = (cap: Int8Array, act: Uint8Array, e: number): number => {
         act[e] = 0;
         const kept = cap[2 * e + 1] === 0;
         cap[2 * e] = 0;
@@ -151,34 +146,29 @@ export const solve = (frags: string[]): string => {
         ex[from[e]!]!++;
         return -1;
     };
-    // Drop everything no longer reachable from x. If prev (where we came from) is still reachable,
-    // nothing was lost: any old path through the used edge continues from x anyway.
-    const restrict = (
-        cap: Int8Array,
-        ex: Int32Array,
-        act: Uint8Array,
-        vl: Uint8Array,
-        x: number,
-        prev: number,
-    ): number => {
+    // Is everything still reachable from x? If prev (where we came from) is, nothing was lost:
+    // any old path through the used edge continues from x anyway. Leaves marks for restrict().
+    const intact = (act: Uint8Array, vl: Uint8Array, x: number, prev: number): boolean => {
         stamp++;
         mk[x] = stamp;
         q[0] = x;
         let qn = 1;
         for (let i = 0; i < qn; i++) {
             const u = q[i]!;
-            for (let k = outStart[u]!; k < outStart[u + 1]!; k++) {
-                const e = outList[k]!;
+            for (let e = outStart[u]!; e < outStart[u + 1]!; e++) {
                 const v = to[e]!;
                 if (act[e] && mk[v] !== stamp) {
-                    if (v === prev) return 0;
+                    if (v === prev) return true;
                     mk[v] = stamp;
                     q[qn++] = v;
                 }
             }
         }
+        return qn === vl[0]!;
+    };
+    // Drop everything intact() did not mark.
+    const restrict = (cap: Int8Array, act: Uint8Array, vl: Uint8Array): number => {
         const n = vl[0]!;
-        if (qn === n) return 0;
         let d = 0;
         let w = 0;
         for (let i = 1; i <= n; i++) {
@@ -187,18 +177,14 @@ export const solve = (frags: string[]): string => {
                 vl[++w] = v;
                 continue;
             }
-            for (let k = outStart[v]!; k < outStart[v + 1]!; k++) {
-                const e = outList[k]!;
+            for (let e = outStart[v]!; e < outStart[v + 1]!; e++) {
                 if (act[e]) {
                     if (forced[e]) return NaN;
-                    d += kill(cap, ex, act, e);
+                    d += kill(cap, act, e);
                 }
             }
             const a = 2 * (E + v);
-            if (cap[a ^ 1] === 1) {
-                ex[v]!++;
-                ex[TAU]!--;
-            }
+            cap[a ^ 1] === 1 && (ex[v]!++, ex[TAU]!--);
             cap[a] = 0;
             cap[a ^ 1] = 0;
         }
@@ -209,103 +195,148 @@ export const solve = (frags: string[]): string => {
     let best = 0;
     const path = new Uint16Array(E);
     const bestPath = new Uint16Array(E);
-    const val = new Int32Array(MAXD);
     const kids = new Uint16Array(MAXD * maxOut);
-    const dfs = (x: number, len: number) => {
+    // dist[y] = cost of rerouting the start unit from y to x, for every y at once (SPFA on reversed arcs).
+    const distTo = (cap: Int8Array, x: number) => {
+        dist.fill(1 << 20);
+        dist[x] = 0;
+        sq[0] = x;
+        let sh = 0;
+        let st = 1;
+        while (sh !== st) {
+            const u = sq[sh]!;
+            sh = (sh + 1) & 255;
+            inQ[u] = 0;
+            const du = dist[u]!;
+            for (let k = adjStart[u]!, ke = adjStart[u + 1]!; k < ke; k++) {
+                if (cap[adj[k]! ^ 1]! <= 0) continue;
+                const v = adjTo[k]!;
+                const nd = du - adjCost[k]!;
+                nd < dist[v]! &&
+                    ((dist[v] = nd), !inQ[v] && ((inQ[v] = 1), (sq[st] = v), (st = (st + 1) & 255)));
+            }
+        }
+    };
+    // State lives at level L; b = bound on edges still to come from x.
+    const dfs = (x: number, len: number, L: number, b: number) => {
         if (len > best) {
             best = len;
             bestPath.set(path.subarray(0, len));
         }
-        const cap = capD[len]!;
-        const ex = exD[len]!;
-        const act = actD[len]!;
-        const vl = vlD[len]!;
-        const b = val[len]!;
-        const ccap = capD[len + 1]!;
-        const cex = exD[len + 1]!;
-        const cact = actD[len + 1]!;
-        const cvl = vlD[len + 1]!;
-        // kept edges first: they follow the relaxation's optimum, so good trails are found early
-        const base = len * maxOut;
+        const cap = capD[L]!;
+        const act = actD[L]!;
+        const vl = vlD[L]!;
+        const s0 = outStart[x]!;
+        const s1 = outStart[x + 1]!;
         let nk = 0;
-        for (let k = outStart[x]!; k < outStart[x + 1]!; k++) {
-            const e = outList[k]!;
-            if (act[e] && cap[2 * e + 1] === 0) kids[base + nk++] = e;
+        // kept edges first: they follow the relaxation's optimum, so good trails are found early
+        for (let e = s0; e < s1; e++) {
+            if (!act[e]) continue;
+            if (cap[2 * e + 1] !== 0) {
+                nk++;
+                continue;
+            }
+            if (len + b <= best) return;
+            const y = to[e]!;
+            path[len] = e;
+            act[e] = 0;
+            const ok = intact(act, vl, y, x);
+            if (ok) {
+                // flow minus this edge stays optimal, excess cancels out: go on in place, no copy
+                const c = cap[2 * e]!;
+                cap[2 * e] = 0;
+                dfs(y, len + 1, L, b - 1);
+                cap[2 * e] = c;
+            } else child(x, y, e, len, L, b, ok);
+            act[e] = 1;
         }
-        const nKept = nk;
-        for (let k = outStart[x]!; k < outStart[x + 1]!; k++) {
-            const e = outList[k]!;
-            if (act[e] && cap[2 * e + 1] !== 0) kids[base + nk++] = e;
+        if (nk === 0 || len + b <= best) return;
+        distTo(cap, x);
+        const base = len * maxOut;
+        nk = 0;
+        for (let e = s0; e < s1; e++) {
+            act[e] && cap[2 * e + 1] !== 0 && len + 1 + b - dist[to[e]!]! > best && (kids[base + nk++] = e);
         }
         for (let i = 0; i < nk; i++) {
             const e = kids[base + i]!;
             const y = to[e]!;
-            ccap.set(cap);
-            cex.set(ex);
-            cact.set(act);
-            cvl.set(vl);
-            cex[x]!--;
-            cex[y]!++; // move the fixed start unit TAU->x to TAU->y
-            let nb = b + kill(ccap, cex, cact, e);
-            const r = restrict(ccap, cex, cact, cvl, y, x);
-            if (r !== r) continue;
-            nb += r;
-            if (i >= nKept || r !== 0) {
-                const s = ssp(ccap, cex, cvl);
-                if (s !== s) continue;
-                nb += s;
-            }
-            if (len + 1 + nb <= best) continue;
-            val[len + 1] = nb;
             path[len] = e;
-            dfs(y, len + 1);
+            act[e] = 0;
+            child(x, y, e, len, L, b, intact(act, vl, y, x));
+            act[e] = 1;
         }
+    };
+    // Slow path: the flow changes, so work on a copy. Marks from intact() are still valid here.
+    const child = (x: number, y: number, e: number, len: number, L: number, b: number, ok: boolean) => {
+        const cap = capD[L + 1]!;
+        const act = actD[L + 1]!;
+        const vl = vlD[L + 1]!;
+        cap.set(capD[L]!);
+        act.set(actD[L]!);
+        vl.set(vlD[L]!);
+        ex[x]!--;
+        ex[y]!++; // move the fixed start unit TAU->x to TAU->y
+        const kept = kill(cap, act, e);
+        const r = ok ? 0 : restrict(cap, act, vl);
+        let nb = b + kept + r;
+        if (r === r && (kept === 0 || r !== 0)) nb += ssp(cap, vl);
+        if (nb !== nb) ex.fill(0);
+        else if (len + 1 + nb > best) dfs(y, len + 1, L + 1, nb);
     };
     // Root for start a. In-edges of a are forced: a trail from a that skips one could be extended by
     // prepending it, so no optimal trail starts at a while leaving an in-edge of a unused.
-    const rootBound = (a: number): number => {
+    // loose = skip that and the reachability cut.
+    const rootBound = (a: number, loose: boolean): number => {
         const cap = capD[0]!;
-        const ex = exD[0]!;
         const act = actD[0]!;
         const vl = vlD[0]!;
         forced.fill(0);
         ex.fill(0);
         act.fill(1);
         for (let e = 0; e < E; e++) {
-            if (to[e] === a) forced[e] = 1;
+            !loose && to[e] === a && (forced[e] = 1);
             cap[2 * e] = forced[e]! ? 0 : 1;
             cap[2 * e + 1] = 0;
             ex[to[e]!]!++;
             ex[from[e]!]!--;
         }
-        vl[0] = 0;
+        vl[0] = V;
         for (let v = 0; v < V; v++) {
-            vl[++vl[0]!] = v;
+            vl[v + 1] = v;
             cap[2 * (E + v)] = 1;
             cap[2 * (E + v) + 1] = 0;
         }
         ex[a]!++;
         ex[TAU]!--;
-        const r = restrict(cap, ex, act, vl, a, -1);
+        const r = loose || intact(act, vl, a, -1) ? 0 : restrict(cap, act, vl);
         if (r !== r) return -1;
-        const s = ssp(cap, ex, vl);
+        const s = ssp(cap, vl);
         return s !== s ? -1 : E + r + s;
     };
 
-    const starts: number[] = [];
-    for (let v = 0; v < V; v++) if (outStart[v + 1]! > outStart[v]!) starts.push(v);
-    const rb = new Int32Array(V);
-    for (const a of starts) rb[a] = rootBound(a);
-    starts.sort((p, r) => rb[r]! - rb[p]!);
-    for (const a of starts) {
+    // One loose flow prices every start (reroute the start unit); the exact bound is computed only when it matters.
+    const a0 = from[0]!;
+    const u0 = rootBound(a0, true);
+    distTo(capD[0]!, a0);
+    const rb = new Int32Array(V).fill(-1);
+    for (let v = 0; v < V; v++) outStart[v + 1]! > outStart[v]! && (rb[v] = u0 - dist[v]!);
+    const exact = new Uint8Array(V);
+    for (;;) {
+        let a = 0;
+        for (let v = 1; v < V; v++) (rb[v]! > rb[a]! || (rb[v] === rb[a] && exact[a]! > exact[v]!)) && (a = v);
         if (rb[a]! <= best) break;
-        rootBound(a); // rebuild depth-0 state for a
-        val[0] = rb[a]!;
-        dfs(a, 0);
+        const b = rootBound(a, false);
+        if (exact[a]) {
+            dfs(a, 0, 0, b);
+            rb[a] = -1;
+        } else {
+            exact[a] = 1;
+            rb[a] = b;
+        }
     }
 
-    let result = frags[bestPath[0]!]!;
-    for (let i = 1; i < best; i++) result += frags[bestPath[i]!]!.slice(2);
+    let result = frags[id[bestPath[0]!]!]!;
+    for (let i = 1; i < best; i++) result += frags[id[bestPath[i]!]!]!.slice(2);
     return result;
 };
 

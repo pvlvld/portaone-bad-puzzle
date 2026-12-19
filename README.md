@@ -8,7 +8,8 @@ All solutions were measured the same way: a timer was added to each solution's c
 
 | Solution                                                                             | Runtime            | Language         | Multithreaded |
 | ------------------------------------------------------------------------------------ | ------------------ | ---------------- | ------------- |
-| [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~14ms              | JavaScript (Bun) | —             |
+| [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~1.5ms             | JavaScript (Bun) | —             |
+| [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~10ms              | JavaScript (Bun) | —             |
 | [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul)                      | ~160ms             | C++              | ✓             |
 | [My ugly (inlined)](DFS_inline_mt.ts)                                                | ~185ms             | JavaScript (Bun) | ✓             |
 | [My DFS](DFS_mt.ts)                                                                  | ~350ms             | JavaScript (Bun) | ✓             |
@@ -46,7 +47,11 @@ All solutions were measured the same way: a timer was added to each solution's c
     ```sh
     bun DFS_st.ts data.txt
     ```
-    DFS + branch and bound version, the fastest one in the Hall of Fame atm (~14ms):
+    Branch and cut version, the fastest one in the Hall of Fame atm (~1.5ms):
+    ```sh
+    bun BnB_cut_st.ts data.txt
+    ```
+    DFS + branch and bound version, the fastest actual DFS (~10ms):
     ```sh
     bun DFS_BnB_st.ts data.txt
     ```
@@ -70,7 +75,7 @@ The number of calls is the problem, not their cost. [DFS_BnB_st.ts](DFS_BnB_st.t
 beat the best chain found so far (branch & bound).
 
 - **Graph model.** Vertex = 2-digit code (00–99), edge = fragment. The task becomes the
-  _longest trail_ problem: a path that never reuses an edge. It is NP-hard, so pruning is the only lever.
+  _longest trail_ problem: a path that never reuses an edge. It is NP-hard in general, so a DFS lives or dies by pruning.
 - **Upper bound.** Any continuation of the chain is a set of unused edges, reachable from the current
   vertex, with in = out at every vertex except the start (+1 out) and the end (+1 in). The largest
   such set, ignoring edge order, bounds the remaining length. It is a _maximum balanced (Eulerian)
@@ -78,18 +83,48 @@ beat the best chain found so far (branch & bound).
   On this input the bound is 68 at the root vs the real answer 67.
 - **Warm start.** Each child reuses its parent's flow. If the edge just taken was in the parent's
   optimal subgraph, the child's bound is the parent's minus 1 with no recomputation (99.9% of nodes).
+  If nothing became unreachable either, the child also works on the parent's state without copying it.
+- **Pricing.** The other edges don't need a flow each: one reversed shortest-path run gives the bound of
+  every child at once, and only the ones that can still win are computed fully. The same trick prices every
+  start code from a single flow.
 - **Dominance.** An optimal chain uses every fragment that ends in its first two digits, otherwise
-  the chain could be extended at the front. These edges are forced, which rules out 96 of 97
-  start codes before the search starts.
-- **Ordering.** Edges kept by the flow are tried first, so the 67-long chain is found early.
+  the chain could be extended at the front. These edges are forced.
+- **Ordering.** Edges kept by the flow are tried first, so the 67-long chain is found early. Only one start
+  code has a bound above 67, so the other 91 are never searched.
 
-Result: ~10.7k DFS nodes instead of 208M. Each node costs ~130x more, but there are ~20,000x
+Result: ~10.7k DFS nodes instead of 208M. Each node costs ~110x more, but there are ~20,000x
 fewer of them. Trade-off: the worst case is still exponential. On an input where the bound is
 loose (many cycles the chain can't actually link) it degrades to a slower exhaustive search.
 
 Weaker bounds were measured and did not pay off. Counting reachable edges gave 18M nodes, and
 Σ min(in, out) per SCC gave 2M nodes and was still slower than plain DFS. Pruning only helps
 when the bound is close to the real answer.
+
+### Branch & cut version
+
+[BnB_cut_st.ts](BnB_cut_st.ts) uses the same graph and the same kind of bound, but it is not a DFS over chains: it doesn't
+build them step by step at all. It solves an easier problem exactly, then fixes what is wrong with the answer.
+
+- **Relaxation.** Find the largest set of edges with in = out at every vertex, except one start (+1 out)
+  and one end (+1 in). Every chain is such a set, so its size is an upper bound. This is a _min-cost flow_,
+  solved with successive shortest paths + SPFA, and it takes no guessing.
+- **What can go wrong.** The set is always one chain plus, maybe, cycles detached from it. No detached
+  cycles means it is an _Euler trail_: a real chain that reaches the bound, so it is optimal.
+- **Branching.** Otherwise, take a detached cycle. In a real chain, either some edge connects it to the
+  rest, or it isn't used at all. Try each connecting edge, then try dropping the cycle, and solve the flow
+  again for each case. Cases that cannot beat the best chain are skipped. This is the same idea as
+  _subtour elimination_ in the travelling salesman problem.
+- **Dominance.** The longest chain uses every fragment that could be attached to its front or its back,
+  otherwise it could be extended. Choosing a start or an end therefore forces those fragments in.
+- **Output.** _Hierholzer's algorithm_ puts the edges of the final set in order.
+
+On this input the first flow gives 68: a chain of 67 fragments plus `377637`, a loop on 37 that isn't attached to it.
+Nothing leaves 37, so the loop fits only if the chain ends there. That case gives 67 with nothing detached,
+so 67 is the answer. Two flows instead of 208M calls.
+
+Most of the ~1.5ms is JIT warm-up: once warm, a solve takes ~0.1ms. The worst case is still exponential, but it
+didn't show up in practice: ~200k random inputs of up to ~160 fragments took at most ~7ms each.
+The results were checked against brute force on small inputs and against a separate solver on larger ones.
 
 **Setup:**
 
