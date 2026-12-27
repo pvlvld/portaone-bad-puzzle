@@ -17,6 +17,7 @@ Compiling makes some of them faster and others slower, so the table shows the fa
 
 | Solution                                                                             | Runtime            | Language                   | Multithreaded |
 | ------------------------------------------------------------------------------------ | ------------------ | -------------------------- | ------------- |
+| [@kit-kit4](https://github.com/kit-kit4/portaone-digit-puzzle)                       | ~0.012ms           | C                          | —             |
 | [Me & Claude \| branch and cut, in Blood](BnB_cut_st_blood/main.blood)               | ~0.03ms            | Blood                      | —             |
 | [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~0.1ms             | JavaScript (`bun compile`) | —             |
 | [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~8ms               | JavaScript (`bun compile`) | —             |
@@ -49,6 +50,10 @@ Compiling makes some of them faster and others slower, so the table shows the fa
 | [@Viposha](https://github.com/Viposha/puzzle_task)                                   | ~171000ms          | Python                     | —             |
 | [@TymofiiZuren](https://github.com/TymofiiZuren/puzzle-solver)                       | ~425000ms (7.1m)   | Python                     | —             |
 | [@bohdanbohiv](https://github.com/bohdanbohiv/portaone_bad_2025)                     | ~1410000ms (23.5m) | Python                     | —             |
+
+@kit-kit4's own timer starts after setup (arena allocation, `madvise` prefault, fragment count); as shipped it reports ~0.005ms.
+The table uses the same rule as the other entries: the timer was moved before setup. It is correct on `data.txt`, but it crashed
+(segfault, stack overflow) on 9 of ~880k random inputs of 33–120 fragments.
 
 ## Running
 
