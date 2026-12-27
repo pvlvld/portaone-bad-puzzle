@@ -1,0 +1,5 @@
+Package {
+    name: "puzzle"
+    version: "0.1.0"
+    entry: "puzzle.main"
+}

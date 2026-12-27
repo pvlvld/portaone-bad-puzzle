@@ -17,6 +17,7 @@ Compiling makes some of them faster and others slower, so the table shows the fa
 
 | Solution                                                                             | Runtime            | Language                   | Multithreaded |
 | ------------------------------------------------------------------------------------ | ------------------ | -------------------------- | ------------- |
+| [Me & Claude \| branch and cut, in Blood](BnB_cut_st_blood/main.blood)               | ~0.03ms            | Blood                      | —             |
 | [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~0.1ms             | JavaScript (`bun compile`) | —             |
 | [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~8ms               | JavaScript (`bun compile`) | —             |
 | [@SolidSliper](https://github.com/SolidSliper/BAD_2026_Kretsul)                      | ~160ms             | C++                        | ✓             |
@@ -59,6 +60,10 @@ Compiling makes some of them faster and others slower, so the table shows the fa
    Branch and cut version, the fastest one in the Hall of Fame atm (~0.1ms compiled, ~0.9ms with `bun run`):
    ```sh
    bun compile BnB_cut_st.ts && ./BnB_cut_st data.txt
+   ```
+   The same branch and cut in [Blood](https://github.com/anomalyco/blood) (~0.03ms), needs Blood v0.0.24 and Clang:
+   ```sh
+   cd BnB_cut_st_blood && BLOOD_CPU=native blood build -o BnB_cut_st && ./BnB_cut_st ../data.txt
    ```
    DFS + branch and bound version, the fastest actual DFS (~8ms compiled, ~9ms with `bun run`):
    ```sh
@@ -136,6 +141,16 @@ so 67 is the answer. Two flows instead of 208M calls.
 With `bun run` it takes ~0.9ms, and most of that is JIT warm-up. `bun compile` skips it, hence ~0.1ms.
 At this scale even setup matters: plain arrays beat typed ones, because initializing typed arrays costs more than they save.
 
+**Blood version.** [BnB_cut_st_blood/main.blood](BnB_cut_st_blood/main.blood) is the same algorithm, written the way Blood
+wants it rather than translated. A read-only graph and a mutable work state are separate values, so hot loops walk adjacency
+slices while writing the work arrays. Each adjacency entry packs the arc and its other end into one number. Per-vertex data
+lives in small fixed arrays, and the hot functions use `@overflow(wrap)` because Blood checks overflow even in release builds.
+The algorithm got two extras: a greedy first round (a fragment from a surplus code straight into a deficit code is already a
+shortest path, so it is dropped without a search) and a smaller-label-first queue in SPFA.
+It runs in ~30µs, ~10µs once the CPU has seen the same input many times. The rest is the first run paying for cold caches,
+page faults and an untrained branch predictor, so using less memory helped more than shaving instructions.
+A PGO build (`blood build --pgo generate`, run it, `llvm-profdata merge`, `blood build --pgo use=...`) gets ~29µs.
+
 The worst case is still exponential, but it didn't show up in practice: ~500k random inputs of up to ~160 fragments
 took at most ~7ms each.
 The results were checked against brute force on small inputs and against a separate solver on larger ones.
@@ -149,4 +164,5 @@ The results were checked against brute force on small inputs and against a separ
 - **Python:** v3.14.10
 - **Java:** openjdk 21.0.13
 - **C / C++:** clang version 23.1.5 | `-O3 -march=native`
+- **Blood:** v0.0.24 | `BLOOD_CPU=native blood build`
 - **C#:** .NET 10.0.405, Release build

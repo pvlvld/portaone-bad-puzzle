@@ -1,0 +1,550 @@
+// Branch & cut for the longest fragment chain, written for Blood (see the README "Branch & cut version").
+// Read-only graph and mutable work state are separate values, so hot loops walk graph slices while
+// writing the work arrays. Per-vertex arrays are small fixed arrays (128 slots, codes are 0..101):
+// less memory to fault in on the first run beats the few bounds checks it brings back.
+namespace puzzle
+
+const V: u64 = 100
+// SRC -> v: trail starts at v, v -> SNK: trail ends at v
+const SRC: u8 = 100
+const SNK: u8 = 101
+const NV: u64 = 102
+const INF: i32 = 1048576
+const NONE: u16 = 65535
+
+priv struct Graph {
+    // fragments are arcs 0..e-1 (worth 1), start/end arcs follow (worth 0)
+    e: u64
+    na: u64
+    // tail | head << 8
+    ft: Vec<u16>
+    // adjacency lists: out[out_s[v]..out_s[v + 1]] holds (arc << 8) | head, inn the same with the tail
+    out_s: [u16; 128]
+    in_s: [u16; 128]
+    out: Vec<u32>
+    inn: Vec<u32>
+}
+
+priv struct Work {
+    // in - out, all zero between solves
+    ex: [i32; 128]
+    dist: [i32; 128]
+    pred: [u16; 128]
+    in_q: [bool; 128]
+    q: [u8; 128]
+    comp: [u8; 128]
+    cut_out: [u16; 128]
+    cut_in: [u16; 128]
+    size: [u16; 128]
+    best: i32
+    best_st: Vec<u8>
+    // arc states per depth: 0 = unused, 1 = used, 2 = banned, 3 = forced
+    stk: Vec<Vec<u8>>
+}
+
+// Successive shortest paths (SPFA) until no excess. b0 = value before, returns value after, -1 if infeasible.
+@overflow(wrap)
+priv fn ssp(g: Graph, mut w: Work, mut st: Vec<u8>, b0: i32) -> i32 {
+    let b = b0
+    let e = g.e
+    loop {
+        let t: u64 = 0
+        for v in 0..NV {
+            w.dist[v] = INF
+            if w.ex[v] > 0 {
+                w.dist[v] = 0
+                w.pred[v] = NONE
+                w.q[t] = v.to_u8()
+                t += 1
+                w.in_q[v] = true
+            }
+        }
+        if t == 0 {
+            return b
+        }
+        let h: u64 = 0
+        while h != t {
+            let u = w.q[h].to_u64()
+            h = (h + 1) & 127
+            w.in_q[u] = false
+            let d = w.dist[u]
+            for x in g.out[g.out_s[u].to_u64()..g.out_s[u + 1].to_u64()] {
+                let a = (x >> 8).to_u64()
+                if st[a] != 0 {
+                    continue
+                }
+                let v = (x & 255).to_u64()
+                let nd = if a < e { d - 1 } else { d }
+                if nd < w.dist[v] {
+                    w.dist[v] = nd
+                    w.pred[v] = a.to_u16()
+                    if !w.in_q[v] {
+                        w.in_q[v] = true
+                        // smaller label first: a better label goes to the front of the queue
+                        if h != t && nd < w.dist[w.q[h].to_u64()] {
+                            h = (h + 127) & 127
+                            w.q[h] = v.to_u8()
+                        } else {
+                            w.q[t] = v.to_u8()
+                            t = (t + 1) & 127
+                        }
+                    }
+                }
+            }
+            for x in g.inn[g.in_s[u].to_u64()..g.in_s[u + 1].to_u64()] {
+                let a = (x >> 8).to_u64()
+                if st[a] != 1 {
+                    continue
+                }
+                let v = (x & 255).to_u64()
+                let nd = if a < e { d + 1 } else { d }
+                if nd < w.dist[v] {
+                    w.dist[v] = nd
+                    w.pred[v] = a.to_u16()
+                    if !w.in_q[v] {
+                        w.in_q[v] = true
+                        if h != t && nd < w.dist[w.q[h].to_u64()] {
+                            h = (h + 127) & 127
+                            w.q[h] = v.to_u8()
+                        } else {
+                            w.q[t] = v.to_u8()
+                            t = (t + 1) & 127
+                        }
+                    }
+                }
+            }
+        }
+        // Every arc of this shortest-path tree has reduced cost 0, so one search can serve several sinks,
+        // as long as their paths share no arc and their source has excess left.
+        let sent = false
+        for sink in 0..NV {
+            if w.ex[sink] >= 0 || w.dist[sink] >= INF {
+                continue
+            }
+            let v = sink
+            let free = true
+            while free && w.pred[v] != NONE {
+                let a = w.pred[v].to_u64()
+                let fwd = (g.ft[a] >> 8).to_u64() == v
+                let want: u8 = if fwd { 0 } else { 1 }
+                free = st[a] == want
+                v = if fwd { (g.ft[a] & 255).to_u64() } else { (g.ft[a] >> 8).to_u64() }
+            }
+            if !free || w.ex[v] <= 0 {
+                continue
+            }
+            w.ex[v] -= 1
+            w.ex[sink] += 1
+            b -= w.dist[sink]
+            sent = true
+            v = sink
+            while w.pred[v] != NONE {
+                let a = w.pred[v].to_u64()
+                st[a] ^= 1
+                v = if st[a] != 0 { (g.ft[a] & 255).to_u64() } else { (g.ft[a] >> 8).to_u64() }
+            }
+        }
+        if !sent {
+            return -1
+        }
+    }
+}
+
+// Components of the used arcs: 1 = the trail, 2.. = detached cycles. Returns their number.
+@overflow(wrap)
+priv fn label(g: Graph, mut w: Work, st: Vec<u8>) -> u64 {
+    w.comp = [0u8; 128]
+    let c: u8 = 0
+    for i in 0..V + 1 {
+        let r = if i == 0 { SRC.to_u64() } else { i - 1 }
+        if w.comp[r] != 0 {
+            continue
+        }
+        c += 1
+        w.comp[r] = c
+        w.q[0] = r.to_u8()
+        let n: u64 = 1
+        let used = false
+        let j: u64 = 0
+        while j < n {
+            let x = w.q[j & 127].to_u64()
+            for y in g.out[g.out_s[x].to_u64()..g.out_s[x + 1].to_u64()] {
+                if st[(y >> 8).to_u64()] & 1 == 0 {
+                    continue
+                }
+                used = true
+                let v = (y & 255).to_u64()
+                if w.comp[v] == 0 {
+                    w.comp[v] = c
+                    w.q[n & 127] = v.to_u8()
+                    n += 1
+                }
+            }
+            j += 1
+        }
+        if !used {
+            w.comp[r] = 0
+            c -= 1
+        }
+    }
+    c.to_u64()
+}
+
+// Force arc a in. Returns the number of fragments this adds, -1 if it is banned.
+@overflow(wrap)
+priv fn force(g: Graph, mut w: Work, mut st: Vec<u8>, a: u64) -> i32 {
+    let x = st[a]
+    if x == 2 {
+        return -1
+    }
+    st[a] = 3
+    if x != 0 {
+        return 0
+    }
+    w.ex[(g.ft[a] >> 8).to_u64()] += 1
+    w.ex[(g.ft[a] & 255).to_u64()] -= 1
+    if a < g.e { 1 } else { 0 }
+}
+
+// Forces every fragment in a slice of an adjacency list (the start's in-edges or the end's out-edges).
+@overflow(wrap)
+priv fn force_all(g: Graph, mut w: Work, mut st: Vec<u8>, list: [u32], b0: i32) -> i32 {
+    let b = b0
+    for x in list {
+        let z = (x >> 8).to_u64()
+        if b >= 0 && z < g.e {
+            let gain = force(g, mut w, mut st, z)
+            b = if gain < 0 { -1 } else { b + gain }
+        }
+    }
+    b
+}
+
+// Looks for a trail of at least t fragments in subproblem stk[d], whose relaxation is worth b0.
+@overflow(wrap)
+priv fn rec(g: Graph, mut w: Work, d: u64, b0: i32, t: i32) {
+    let na = g.na
+    if w.stk.len() == d + 1 {
+        w.stk.push(Vec.filled<u8>(na, 0))
+    }
+    let st = std.mem.take(mut w.stk[d])
+    let ns = std.mem.take(mut w.stk[d + 1])
+    let b = b0
+    while b > w.best {
+        let c = label(g, mut w, st)
+        if c == 1 {
+            w.best = b
+            w.best_st = st.clone()
+            break
+        }
+        if b < t {
+            break
+        }
+        // detached component with the smallest cut
+        for i in 0..c + 1 {
+            w.cut_out[i] = 0
+            w.cut_in[i] = 0
+            w.size[i] = 0
+        }
+        for a in 0..na {
+            let x = st[a]
+            if x == 2 {
+                continue
+            }
+            let u = w.comp[(g.ft[a] & 255).to_u64()].to_u64()
+            let v = w.comp[(g.ft[a] >> 8).to_u64()].to_u64()
+            if u == v {
+                w.size[u] += (x & 1).to_u16()
+            } else {
+                w.cut_out[u] += 1
+                w.cut_in[v] += 1
+            }
+        }
+        let k: u64 = 2
+        for i in 3..c + 1 {
+            if std.num.min(w.cut_out[i], w.cut_in[i]) < std.num.min(w.cut_out[k], w.cut_in[k]) {
+                k = i
+            }
+        }
+        // the recursion below relabels comp
+        let cut = w.comp
+        let kc = k.to_u8()
+        let by_from = w.cut_out[k] <= w.cut_in[k]
+        let size_k = w.size[k].to_i32()
+        // Case i: crossing arc i is used, crossing arcs before it are not.
+        let done = for a in 0..na {
+            let fa = (g.ft[a] & 255).to_u64()
+            let ta = (g.ft[a] >> 8).to_u64()
+            let side = if by_from { cut[fa] } else { cut[ta] }
+            if st[a] != 0 || side != kc || cut[fa] == cut[ta] {
+                continue
+            }
+            ns.copy_from_slice(0, st, 0, na)
+            let gain = force(g, mut w, mut ns, a)
+            let nb = if gain < 0 { -1 } else { b + gain }
+            // Same rule: the start forces all its in-edges, the end all its out-edges.
+            if ta == SNK.to_u64() {
+                nb = force_all(g, mut w, mut ns, g.out[g.out_s[fa].to_u64()..g.out_s[fa + 1].to_u64()], nb)
+            } else if fa == SRC.to_u64() {
+                nb = force_all(g, mut w, mut ns, g.inn[g.in_s[ta].to_u64()..g.in_s[ta + 1].to_u64()], nb)
+            }
+            if nb >= 0 {
+                nb = ssp(g, mut w, mut ns, nb)
+            }
+            if nb >= 0 {
+                w.stk[d + 1] = ns
+                rec(g, mut w, d + 1, nb, t)
+                ns = std.mem.take(mut w.stk[d + 1])
+            } else {
+                w.ex = [0i32; 128]
+            }
+            if w.best >= t {
+                break true
+            }
+            st[a] = 2
+        } else {
+            false
+        }
+        if done {
+            break
+        }
+        // Last case: S is not visited. What remains is still optimal for what remains.
+        for a in 0..na {
+            if cut[(g.ft[a] & 255).to_u64()] == kc || cut[(g.ft[a] >> 8).to_u64()] == kc {
+                st[a] = 2
+            }
+        }
+        b -= size_k
+    }
+    w.stk[d] = st
+    w.stk[d + 1] = ns
+}
+
+// Two-digit code at byte i of the text (mod 256 math, the result is < 100).
+@overflow(wrap)
+priv fn code(bs: [u8], i: u64) -> u8 {
+    bs[i] * 10 + bs[i + 1] - 16
+}
+
+/// Longest chain of fragments; fragment f is text[starts[f]..ends[f]].
+/// Arc ids are u16, so up to 65335 fragments (plus 200 start/end arcs).
+pub fn solve(text: str, starts: Vec<u64>, ends: Vec<u64>) -> str requires starts.len() <= 65335 && ends.len() == starts.len() {
+    let e = starts.len()
+    if e == 0 {
+        return ""
+    }
+    let bs: [u8] = text
+    // tail | head << 8
+    let ft = Vec.filled<u16>(e + 2 * V, 0)
+    let ex = [0i32; 128]
+    let real = [false; 128]
+    for i in 0..e {
+        let u = code(bs, starts[i])
+        let v = code(bs, ends[i] - 2)
+        ft[i] = u.to_u16() | (v.to_u16() << 8)
+        real[u.to_u64()] = true
+        real[v.to_u64()] = true
+        ex[v.to_u64()] += 1
+        ex[u.to_u64()] -= 1
+    }
+    // A longest trail uses every in-edge of its start and every out-edge of its end, else it could grow.
+    // So it can only start where out >= in and only end where in >= out: no arcs for the rest.
+    let na = e
+    for v in 0..V {
+        if !real[v] {
+            continue
+        }
+        if ex[v] <= 0 {
+            ft[na] = SRC.to_u16() | (v.to_u16() << 8)
+            na += 1
+        }
+        if ex[v] >= 0 {
+            ft[na] = v.to_u16() | (SNK.to_u16() << 8)
+            na += 1
+        }
+    }
+    let out_s = [0u16; 128]
+    let in_s = [0u16; 128]
+    let out = Vec.filled<u32>(na, 0)
+    let inn = Vec.filled<u32>(na, 0)
+    for a in 0..na {
+        out_s[(ft[a] & 255).to_u64()] += 1
+        in_s[(ft[a] >> 8).to_u64()] += 1
+    }
+    for v in 0..NV {
+        out_s[v + 1] += out_s[v]
+        in_s[v + 1] += in_s[v]
+    }
+    // fill each list from its end, which leaves out_s / in_s at the list starts
+    for i in 0..na {
+        let a = na - 1 - i
+        let f = (ft[a] & 255).to_u64()
+        let t = (ft[a] >> 8).to_u64()
+        out_s[f] -= 1
+        out[out_s[f].to_u64()] = (a.to_u32() << 8) | t.to_u32()
+        in_s[t] -= 1
+        inn[in_s[t].to_u64()] = (a.to_u32() << 8) | f.to_u32()
+    }
+    let g = Graph { e, na, ft, out_s, in_s, out, inn }
+    let w = Work {
+        ex,
+        dist: [0i32; 128],
+        pred: [0u16; 128],
+        in_q: [false; 128],
+        q: [0u8; 128],
+        comp: [0u8; 128],
+        cut_out: [0u16; 128],
+        cut_in: [0u16; 128],
+        size: [0u16; 128],
+        best: 0,
+        best_st: [],
+        stk: [],
+    }
+    let st0 = Vec.filled<u8>(na, 0)
+    for a in 0..e {
+        st0[a] = 1
+    }
+    // Balance the fragments first, then add the start -> end unit.
+    // First round without a search: every distance is >= 1, so a fragment from a surplus vertex straight
+    // into a deficit vertex is already a shortest path. Drop those directly.
+    let root = e.to_i32()
+    for a in 0..e {
+        let u = (g.ft[a] & 255).to_u64()
+        let v = (g.ft[a] >> 8).to_u64()
+        if w.ex[v] > 0 && w.ex[u] < 0 {
+            st0[a] = 0
+            w.ex[v] -= 1
+            w.ex[u] += 1
+            root -= 1
+        }
+    }
+    root = ssp(g, mut w, mut st0, root)
+    w.ex[SRC.to_u64()] = 1
+    w.ex[SNK.to_u64()] = -1
+    root = ssp(g, mut w, mut st0, root)
+    w.stk.push(Vec.filled<u8>(na, 0))
+    let t = root
+    while w.best < t {
+        w.stk[0].copy_from_slice(0, st0, 0, na)
+        rec(g, mut w, 0, root, t)
+        t -= 1
+    }
+
+    // Euler trail (Hierholzer) over the used fragments
+    let ptr = g.out_s
+    let s0 = e
+    while (g.ft[s0] & 255).to_u8() != SRC || w.best_st[s0] & 1 == 0 {
+        s0 += 1
+    }
+    let vs = Vec.with_capacity<u64>(e + 2)
+    let es = Vec.with_capacity<u64>(e + 2)
+    let trail = Vec.with_capacity<u64>(e + 2)
+    vs.push((g.ft[s0] >> 8).to_u64())
+    // es holds arc + 1, so 0 is the start vertex
+    es.push(0)
+    while vs.len() > 0 {
+        let u = vs[vs.len() - 1]
+        let k = ptr[u]
+        ptr[u] = k + 1
+        if k < g.out_s[u + 1] {
+            let x = g.out[k.to_u64()]
+            let a = (x >> 8).to_u64()
+            if a < e && w.best_st[a] & 1 != 0 {
+                vs.push((x & 255).to_u64())
+                es.push(a + 1)
+            }
+        } else {
+            vs.truncate(vs.len() - 1)
+            trail.push(es[es.len() - 1])
+            es.truncate(es.len() - 1)
+        }
+    }
+    // trail is backwards, its last item is the 0 of the start vertex
+    let best = w.best.to_u64()
+    let result = std.bytes.Bytes.with_capacity(best * 4 + 2)
+    let f0 = trail[best - 1] - 1
+    result.push_bytes(bs[starts[f0]..ends[f0]])
+    for j in 0..best - 1 {
+        let f = trail[best - 2 - j] - 1
+        result.push_bytes(bs[starts[f] + 2..ends[f]])
+    }
+    result.to_str() ?? ""
+}
+
+// Splits the text on whitespace: returns (starts, ends) of the fragments.
+priv fn split_ws(text: str) -> (Vec<u64>, Vec<u64>) {
+    let bs: [u8] = text
+    let starts: Vec<u64> = []
+    let ends: Vec<u64> = []
+    let n = bs.len()
+    let i: u64 = 0
+    while i < n {
+        if bs[i] <= ' ' {
+            i += 1
+            continue
+        }
+        let j = i
+        while j < n && bs[j] > ' ' {
+            j += 1
+        }
+        starts.push(i)
+        ends.push(j)
+        i = j
+    }
+    (starts, ends)
+}
+
+// "0.0589" for 58_900 ns
+priv fn ms4(ns: u64) -> str {
+    let tenth_us = (ns + 50) / 100
+    let frac = tenth_us % 10000
+    let r = "${tenth_us / 10000}."
+    if frac < 1000 {
+        r.push("0")
+    }
+    if frac < 100 {
+        r.push("0")
+    }
+    if frac < 10 {
+        r.push("0")
+    }
+    r.push("$frac")
+    r
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let args = std.os.args()
+        if args.len() == 0 {
+            std.sys.Stdio.eprintln("Usage: ./puzzle <data-file>")
+            return 1
+        }
+        let text = std.sys.Fs.read_text(args[0])?
+        let (starts, ends) = split_ws(text)
+        let t0 = std.perf.now_ns()
+        let result = solve(text, starts, ends)
+        let t1 = std.perf.now_ns()
+        std.sys.Stdio.write_out("Result: $result\nTime: ${ms4(t1 - t0)} ms\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 1,
+    }
+}
+
+test "four fragments chain fully" {
+    let text = "112233\n334455\n556677\n771122\n"
+    let (starts, ends) = split_ws(text)
+    assert solve(text, starts, ends) == "112233445566771122"
+}
+
+test "self-loop only reachable at the end" {
+    let text = "011202 021303 373737"
+    let (starts, ends) = split_ws(text)
+    assert solve(text, starts, ends).len() == 10
+}
+
+test "ms4 formats" {
+    assert ms4(58_900) == "0.0589"
+    assert ms4(1_234_567_000) == "1234.5670"
+}
