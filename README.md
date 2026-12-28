@@ -17,7 +17,7 @@ Compiling makes some of them faster and others slower, so the table shows the fa
 
 | Solution                                                                             | Runtime            | Language                   | Multithreaded |
 | ------------------------------------------------------------------------------------ | ------------------ | -------------------------- | ------------- |
-| [@kit-kit4](https://github.com/kit-kit4/portaone-digit-puzzle)                       | ~0.012ms           | C                          | —             |
+| [@kit-kit4 (AI)](https://github.com/kit-kit4/portaone-digit-puzzle)                       | ~0.012ms           | C                          | —             |
 | [Me & Claude \| branch and cut, in Blood](BnB_cut_st_blood/main.blood)               | ~0.03ms            | Blood                      | —             |
 | [Me & Claude \| branch and cut, no DFS](BnB_cut_st.ts)                               | ~0.1ms             | JavaScript (`bun compile`) | —             |
 | [Me & Claude \| DFS + branch and bound](DFS_BnB_st.ts)                               | ~8ms               | JavaScript (`bun compile`) | —             |
